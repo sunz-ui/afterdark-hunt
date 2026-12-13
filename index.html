@@ -231,7 +231,7 @@ function renderBoard(){
       <div class="rank r${i+1}">${i+1}</div>
       <div class="best">${b ? `<img src="${icon(b.wiki)}" alt="${esc(b.name)}" title="Best drop: ${esc(b.name)}" loading="lazy">` : ''}</div>
       <div><div class="tname">${esc(t.name)}</div>
-        <div class="tsub">${t.captain ? 'Captain '+esc(t.captain)+' · ' : ''}${fmt(t.players)} players · ${(pct*100).toFixed(1)}% of the log</div>
+        <div class="tsub">${t.captain ? 'Captain '+esc(t.captain)+' · ' : ''}${fmt(t.players)} ${t.players === 1 ? 'player' : 'players'} ·${(pct*100).toFixed(1)}% of the log</div>
         <div class="bar"><i style="width:${(t.total/max*100).toFixed(1)}%"></i></div></div>
       <div class="stat"><b>${fmt(t.total)}</b><span>Points</span></div>
       <div class="stat hide-sm"><b>${fmt(t.uniques)}</b><span>Uniques</span></div>
@@ -253,8 +253,8 @@ function renderTeam(team, srcSlug){
   const td = teamData(team.name);
   const rank = S.teams.indexOf(team) + 1;
   const cats = ['Bosses','Raids','Other','Pets','Challenges'].filter(c => S.items.some(i => i.cat === c));
-  const srcItem = srcSlug && S.items.find(i => slug(i.source) === srcSlug);
-  if (srcItem){ S.cat = srcItem.cat === 'Pets' ? 'Pets' : srcItem.cat; S.src = srcItem.source; }
+  const srcItem = srcSlug && S.items.find(i => slug(i.source) === srcSlug && i.cat !== 'Pets');
+  if (srcItem){ S.cat = srcItem.cat; S.src = srcItem.source; }
   if (!cats.includes(S.cat)) S.cat = cats[0];
   const inCat = S.items.filter(i => i.cat === S.cat);
   const groupKey = i => S.cat === 'Pets' ? 'All pets' : i.source;
