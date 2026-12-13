@@ -91,6 +91,9 @@
   .item.got .nm{color:var(--text)}
   .item .q{position:absolute;top:5px;left:7px;font-size:12px;font-weight:700;color:var(--gold2)}
   .item .who{font-size:10px;color:var(--gold);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .ph{display:inline-grid;place-items:center;width:42px;height:42px;font-size:28px;line-height:1}
+  .drop .ph{width:36px;height:36px;font-size:24px}
+  .item:not(.got) .ph{filter:grayscale(1);opacity:.4}
   .tip{position:fixed;pointer-events:none;z-index:9;background:#0c0a0d;border:1px solid var(--gold-dim);border-radius:10px;padding:10px 12px;font-size:13px;box-shadow:var(--shadow);max-width:260px;display:none}
   .tip b{color:var(--gold)}
   .empty{color:var(--muted);padding:30px;text-align:center}
@@ -138,6 +141,22 @@ const fmt = n => Math.round(n).toLocaleString('en-US');
 const gp = n => n >= 1e9 ? (n/1e9).toFixed(2)+'B' : n >= 1e6 ? (n/1e6).toFixed(1)+'M' : n >= 1e3 ? Math.round(n/1e3)+'K' : fmt(n);
 const slug = s => String(s).toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'');
 const icon = n => 'https://oldschool.runescape.wiki/images/' + encodeURIComponent(String(n).replace(/ /g,'_')) + '.png';
+/* Items whose wiki image file has a different name */
+const ICON_FIX = {
+  'Ikkle Hydra':'Ikkle Hydra (serpentine)', 'Cow slippers':'Cow slippers (1)', 'Muphin':'Muphin (ranged)',
+  'Completed odium':'Odium ward', 'Completed malediction':'Malediction ward'
+};
+function iconHtml(name, wiki, type, title){
+  if (type === 'Challenge') return '<span class="ph">🏆</span>';
+  const w = ICON_FIX[name] || ICON_FIX[wiki] || wiki || name;
+  const fb = w.replace(/ \([^)]*\)$/, '');
+  return `<img src="${icon(w)}"${fb !== w ? ` data-fb="${esc(icon(fb))}"` : ''} onerror="iconErr(this)" alt="${esc(title||'')}"${title ? ` title="${esc(title)}"` : ''} loading="lazy">`;
+}
+function iconErr(img){
+  if (img.dataset.fb){ const f = img.dataset.fb; delete img.dataset.fb; img.src = f; return; }
+  const s = document.createElement('span'); s.className = 'ph'; s.textContent = '❔'; img.replaceWith(s);
+}
+const itemOf = n => S.items.find(i => i.name === n);
 
 function parseCSV(text){
   const rows=[]; let row=[], f='', q=false;
@@ -178,7 +197,8 @@ async function load(){
       name:i.Item, source:i.Source, type:i.Type, points:num(i.Points), wiki:i['Wiki name'] || i.Item
     }));
     S.items.forEach(i => i.cat = catOf(i));
-    S.log = log.filter(l => l.Item && l.Team).map((l,idx) => ({
+    const scoring = new Set(S.items.map(i => i.name));
+    S.log = log.filter(l => l.Item && l.Team && scoring.has(l.Item)).map((l,idx) => ({
       date:l.Date, t:Date.parse(l.Date) || idx, item:l.Item, player:l.Player, team:l.Team, pts:num(l['Points awarded']), gp:num(l['GP value']), idx
     }));
     S.loaded = true;
@@ -229,7 +249,7 @@ function renderBoard(){
     const pct = completion(t.name);
     return `<a class="panel trow" href="#${slug(t.name)}">
       <div class="rank r${i+1}">${i+1}</div>
-      <div class="best">${b ? `<img src="${icon(b.wiki)}" alt="${esc(b.name)}" title="Best drop: ${esc(b.name)}" loading="lazy">` : ''}</div>
+      <div class="best">${b ? iconHtml(b.name, b.wiki, b.type, 'Best drop: ' + b.name) : ''}</div>
       <div><div class="tname">${esc(t.name)}</div>
         <div class="tsub">${t.captain ? 'Captain '+esc(t.captain)+' · ' : ''}${fmt(t.players)} ${t.players === 1 ? 'player' : 'players'} ·${(pct*100).toFixed(1)}% of the log</div>
         <div class="bar"><i style="width:${(t.total/max*100).toFixed(1)}%"></i></div></div>
@@ -243,8 +263,8 @@ function renderBoard(){
     <h2 class="sec">Latest drops</h2>${recent.length ? `<div class="feed">${recent.map(dropCard).join('')}</div>` : '<div class="panel empty">No drops logged yet. Good luck!</div>'}`;
 }
 function dropCard(d){
-  const it = S.items.find(i => i.name === d.item);
-  return `<div class="panel drop"><img src="${icon(it ? it.wiki : d.item)}" alt="" loading="lazy">
+  const it = itemOf(d.item);
+  return `<div class="panel drop">${iconHtml(d.item, it ? it.wiki : d.item, it && it.type)}
     <div><div><b>${esc(d.item)}</b></div><div class="who">${esc(d.player)} · ${esc(d.team)}</div></div>
     <div class="pts">+${fmt(d.pts)}</div></div>`;
 }
@@ -275,7 +295,7 @@ function renderTeam(team, srcSlug){
   const grid = shown.map(i => {
     const r = td.by.get(i.name);
     return `<div class="item ${r?'got':''}" data-i="${esc(i.name)}">${r && r.count>1 ? `<span class="q">×${r.count}</span>` : ''}
-      <img src="${icon(i.wiki)}" alt="" loading="lazy"><div class="nm">${esc(i.name)}</div>${r ? `<div class="who">${esc(r.first)}</div>` : ''}</div>`;
+      ${iconHtml(i.name, i.wiki, i.type)}<div class="nm">${esc(i.name)}</div>${r ? `<div class="who">${esc(r.first)}</div>` : ''}</div>`;
   }).join('') || `<div class="empty">${S.onlyGot ? 'Nothing obtained here yet.' : 'No items.'}</div>`;
 
   const recent = [...td.drops].sort((a,b)=>b.t-a.t||b.idx-a.idx).slice(0,8);
