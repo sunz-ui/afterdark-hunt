@@ -94,6 +94,10 @@
   .ph{display:inline-grid;place-items:center;width:42px;height:42px;font-size:28px;line-height:1}
   .drop .ph{width:36px;height:36px;font-size:24px}
   .item:not(.got) .ph{filter:grayscale(1);opacity:.4}
+  .ci{position:relative;display:inline-block;line-height:0}
+  .place{position:absolute;right:-8px;bottom:-4px;font:800 9px/1 Inter,sans-serif;padding:3px 4px;border-radius:6px;color:#1a1206;background:var(--gold);box-shadow:0 1px 3px rgba(0,0,0,.6);text-transform:uppercase}
+  .place.p2{background:#c9d1d9} .place.p3{background:#cd8b4e}
+  .item:not(.got) .place{opacity:.5}
   .tip{position:fixed;pointer-events:none;z-index:9;background:#0c0a0d;border:1px solid var(--gold-dim);border-radius:10px;padding:10px 12px;font-size:13px;box-shadow:var(--shadow);max-width:260px;display:none}
   .tip b{color:var(--gold)}
   .empty{color:var(--muted);padding:30px;text-align:center}
@@ -146,8 +150,21 @@ const ICON_FIX = {
   'Ikkle Hydra':'Ikkle Hydra (serpentine)', 'Cow slippers':'Cow slippers (1)', 'Muphin':'Muphin (ranged)',
   'Completed odium':'Odium ward', 'Completed malediction':'Malediction ward'
 };
+/* Hunt challenges have no game item, so each gets a fitting wiki image plus a place badge */
+const CHALLENGE_ICONS = [
+  [/daily item/i, 'Reward casket (master)'],
+  [/daily skill/i, 'Max cape'],
+  [/bounty/i, 'Mysterious emblem (tier 10)'],
+  [/7 day|weekly/i, "Champion's cape"]
+];
+function challengeHtml(name, title){
+  const hit = CHALLENGE_ICONS.find(([re]) => re.test(name));
+  const place = (String(name).match(/\b(1st|2nd|3rd)\b/i) || [])[1];
+  const img = hit ? `<img src="${icon(hit[1])}" onerror="iconErr(this)" alt="${esc(title||'')}"${title ? ` title="${esc(title)}"` : ''} loading="lazy">` : '<span class="ph">🏆</span>';
+  return `<span class="ci">${img}${place ? `<span class="place p${place[0]}">${place.toLowerCase()}</span>` : ''}</span>`;
+}
 function iconHtml(name, wiki, type, title){
-  if (type === 'Challenge') return '<span class="ph">🏆</span>';
+  if (type === 'Challenge') return challengeHtml(name, title);
   const w = ICON_FIX[name] || ICON_FIX[wiki] || wiki || name;
   const fb = w.replace(/ \([^)]*\)$/, '');
   return `<img src="${icon(w)}"${fb !== w ? ` data-fb="${esc(icon(fb))}"` : ''} onerror="iconErr(this)" alt="${esc(title||'')}"${title ? ` title="${esc(title)}"` : ''} loading="lazy">`;
