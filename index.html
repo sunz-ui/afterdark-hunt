@@ -90,6 +90,20 @@
   .item.got img{filter:none;opacity:1}
   .item.got .nm{color:var(--text)}
   .item .q{position:absolute;top:5px;left:7px;font-size:12px;font-weight:700;color:var(--gold2)}
+  .item .pv{font-size:10px;color:var(--gold-dim);margin-top:2px;font-weight:600}
+  .item.got .pv{color:var(--gold)}
+  .mut{color:var(--muted)}
+  .ptools{display:flex;gap:12px;flex-wrap:wrap;align-items:center;margin-bottom:12px}
+  .ptools input{flex:1;min-width:220px;padding:9px 11px;border-radius:9px;border:1px solid var(--line);background:var(--bg2);color:var(--text);font:inherit}
+  .ptable{width:100%;border-collapse:collapse;font-size:14px}
+  .ptable th{text-align:left;font-size:11px;text-transform:uppercase;letter-spacing:.08em;color:var(--gold);padding:12px 12px;border-bottom:1px solid var(--line);position:sticky;top:0;background:var(--panel2);white-space:nowrap}
+  .ptable th[data-sort]{cursor:pointer} .ptable th.on{color:var(--gold2)}
+  .ptable td{padding:7px 12px;border-bottom:1px solid rgba(255,255,255,.04)}
+  .ptable tr:hover td{background:rgba(232,179,63,.05)}
+  .ptable .num{text-align:right;font-weight:700;font-variant-numeric:tabular-nums}
+  .ptable td.num{color:var(--gold)}
+  .ptable .pic{width:44px;text-align:center}
+  .ptable .pic img,.ptable .pic .ph{width:30px;height:30px;object-fit:contain;image-rendering:pixelated;font-size:20px}
   .item .who{font-size:10px;color:var(--gold);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .ph{display:inline-grid;place-items:center;width:42px;height:42px;font-size:28px;line-height:1}
   .drop .ph{width:36px;height:36px;font-size:24px}
@@ -266,9 +280,11 @@ function render(){
   if (!S.loaded) return;
   const [teamSlug, srcSlug] = route();
   const team = S.teams.find(t => slug(t.name) === teamSlug);
-  $('#nav').innerHTML = `<a href="#" class="${team?'':'on'}">Leaderboard</a>` +
-    S.teams.map(t => `<a href="#${slug(t.name)}" class="${team&&team.name===t.name?'on':''}">${esc(t.name)}</a>`).join('');
-  if (team) renderTeam(team, srcSlug); else renderBoard();
+  const onPoints = teamSlug === 'points';
+  $('#nav').innerHTML = `<a href="#" class="${team||onPoints?'':'on'}">Leaderboard</a>` +
+    S.teams.map(t => `<a href="#${slug(t.name)}" class="${team&&team.name===t.name?'on':''}">${esc(t.name)}</a>`).join('') +
+    `<a href="#points" class="${onPoints?'on':''}">📜 Points list</a>`;
+  if (onPoints) renderPoints(); else if (team) renderTeam(team, srcSlug); else renderBoard();
 }
 
 function bestDrop(name){
@@ -334,7 +350,7 @@ function renderTeam(team, srcSlug){
   const grid = shown.map(i => {
     const r = td.by.get(i.name);
     return `<div class="item ${r?'got':''}" data-i="${esc(i.name)}">${r && r.count>1 ? `<span class="q">×${r.count}</span>` : ''}
-      ${iconHtml(i.name, i.wiki, i.type)}<div class="nm">${esc(i.name)}</div>${r ? `<div class="who">${esc(r.first)}</div>` : ''}</div>`;
+      ${iconHtml(i.name, i.wiki, i.type)}<div class="nm">${esc(i.name)}</div><div class="pv">${fmt(i.points)} pts</div>${r ? `<div class="who">${esc(r.first)}</div>` : ''}</div>`;
   }).join('') || `<div class="empty">${S.onlyGot ? 'Nothing obtained here yet.' : 'No items.'}</div>`;
 
   const recent = [...td.drops].sort((a,b)=>b.t-a.t||b.idx-a.idx).slice(0,8);
@@ -370,6 +386,34 @@ function renderTeam(team, srcSlug){
     el.onmouseleave = () => $('#tip').style.display='none';
   });
 }
+/* Master list of every item's points */
+const P = { q:'', cat:'All', sort:'pts' };
+function renderPoints(){
+  const cats = ['All','Bosses','Raids','Other','Pets','Challenges'].filter(c => c==='All' || S.items.some(i => i.cat === c));
+  const owners = new Map();
+  S.log.forEach(l => { if (!owners.has(l.item)) owners.set(l.item, new Set()); owners.get(l.item).add(l.team); });
+  const q = P.q.toLowerCase();
+  let list = S.items.filter(i => (P.cat==='All' || i.cat===P.cat) && (!q || i.name.toLowerCase().includes(q) || String(i.source).toLowerCase().includes(q)));
+  const sorters = { pts:(a,b)=>b.points-a.points||a.name.localeCompare(b.name), name:(a,b)=>a.name.localeCompare(b.name), src:(a,b)=>String(a.source).localeCompare(b.source)||b.points-a.points };
+  list.sort(sorters[P.sort]);
+  const rows = list.map(i => {
+    const o = owners.get(i.name);
+    return `<tr><td class="pic">${iconHtml(i.name, i.wiki, i.type)}</td><td><b>${esc(i.name)}</b></td><td class="mut">${esc(i.source)}</td>
+      <td class="mut">${esc(i.cat)}</td><td class="num">${fmt(i.points)}</td><td class="mut">${o ? [...o].map(esc).join(', ') : ''}</td></tr>`;
+  }).join('');
+  const th = (k, label, cls='') => `<th class="${cls} ${P.sort===k?'on':''}" data-sort="${k}">${label}${P.sort===k?' ▾':''}</th>`;
+  $('#app').innerHTML = `
+    <h2 class="sec">Points list</h2>
+    <p class="mut" style="margin:-4px 0 14px">What every item is worth for its first drop. Repeat drops score ${'half'}. Pets and jars are flat values. ${list.length} items shown.</p>
+    <div class="ptools"><input id="pq" placeholder="Search items or bosses…" value="${esc(P.q)}">
+      <div class="cats" style="margin:0">${cats.map(c=>`<button data-pc="${c}" class="${c===P.cat?'on':''}" style="border-radius:10px;border-bottom:1px solid var(--line)">${c}</button>`).join('')}</div></div>
+    <div class="panel" style="overflow:auto"><table class="ptable"><thead><tr><th></th>${th('name','Item')}${th('src','Source')}<th>Category</th>${th('pts','Points','num')}<th>Obtained by</th></tr></thead>
+    <tbody>${rows || '<tr><td colspan="6" class="empty">No items match.</td></tr>'}</tbody></table></div>`;
+  const pq = $('#pq'); pq.oninput = () => { P.q = pq.value; renderPoints(); const n=$('#pq'); n.focus(); n.setSelectionRange(n.value.length,n.value.length); };
+  document.querySelectorAll('[data-pc]').forEach(b => b.onclick = () => { P.cat = b.dataset.pc; renderPoints(); });
+  document.querySelectorAll('th[data-sort]').forEach(h => h.onclick = () => { P.sort = h.dataset.sort; renderPoints(); });
+}
+
 function setSrc(team){
   const target = '#' + slug(team.name) + (S.src && S.cat !== 'Pets' ? '/' + slug(S.src) : '');
   if (location.hash !== target) history.replaceState(null,'',target);
