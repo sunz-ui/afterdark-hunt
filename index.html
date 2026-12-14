@@ -214,10 +214,11 @@ async function load(){
       name:i.Item, source:i.Source, type:i.Type, points:num(i.Points), wiki:i['Wiki name'] || i.Item
     }));
     S.items.forEach(i => i.cat = catOf(i));
-    const scoring = new Set(S.items.map(i => i.name));
-    S.log = log.filter(l => l.Item && l.Team && scoring.has(l.Item)).map((l,idx) => ({
-      date:l.Date, t:Date.parse(l.Date) || idx, item:l.Item, player:l.Player, team:l.Team, pts:num(l['Points awarded']), gp:num(l['GP value']), idx
+    const scoring = new Map(S.items.map(i => [i.name.toLowerCase(), i.name]));
+    S.log = log.filter(l => l.Item && l.Team && scoring.has(l.Item.toLowerCase())).map((l,idx) => ({
+      date:l.Date, t:Date.parse(l.Date) || idx, item:scoring.get(l.Item.toLowerCase()), player:l.Player, team:l.Team, pts:num(l['Points awarded']), gp:num(l['GP value']), idx
     }));
+    await applyPrices();
     S.loaded = true;
     $('#dot').className='dot';
     $('#updated').textContent = 'Updated ' + new Date().toLocaleTimeString([], {hour:'numeric', minute:'2-digit'});
@@ -227,6 +228,27 @@ async function load(){
     $('#updated').textContent = 'Could not reach the sheet, retrying…';
     if (!S.loaded) $('#app').innerHTML = '<div class="loading">Could not load the hunt data. It will retry automatically.</div>';
   }
+}
+
+/* The published sheet can't run its live price lookup, so GP comes straight from the OSRS Wiki price feed */
+let PRICE_MAP = null;
+async function applyPrices(){
+  try{
+    if (!PRICE_MAP){
+      const m = await (await fetch('https://prices.runescape.wiki/api/v1/osrs/mapping')).json();
+      PRICE_MAP = new Map(m.map(x => [x.name.toLowerCase(), x.id]));
+    }
+    const latest = (await (await fetch('https://prices.runescape.wiki/api/v1/osrs/latest')).json()).data || {};
+    const price = name => {
+      const id = PRICE_MAP.get(String(name).toLowerCase()) ?? PRICE_MAP.get(String(name).replace(/ \([^)]*\)$/,'').toLowerCase());
+      const p = id != null && latest[id];
+      if (!p) return 0;
+      const vals = [p.high, p.low].filter(v => v > 0);
+      return vals.length ? vals.reduce((a,b)=>a+b,0) / vals.length : 0;
+    };
+    S.log.forEach(l => { const it = itemOf(l.item); const v = price(it ? it.wiki : l.item) || price(l.item); if (v) l.gp = v; });
+    S.teams.forEach(t => { t.profit = S.log.filter(l => l.team === t.name).reduce((a,l) => a + (l.gp||0), 0); });
+  } catch(e){ /* keep whatever the sheet provided */ }
 }
 
 function teamData(name){
